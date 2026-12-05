@@ -38,10 +38,6 @@
       ></countdown-timer>
     </div>
 
-    <!-- layer display the front page text -->
-    <!-- eslint-disable-next-line vue/no-v-html -->
-    <div v-if="stateStore.isStateIdle" id="frontpage_text" v-html="configurationStore.configuration.uisettings.FRONTPAGE_TEXT"></div>
-
     <!-- dialog for approval -->
     <div v-if="stateStore.isStateApproval && stateStore.jobmodel.approval_id">
       <MediaItemApprovalViewer
@@ -52,30 +48,16 @@
       </MediaItemApprovalViewer>
     </div>
 
-    <q-page-sticky position="bottom" class="q-mb-lg">
-      <div v-if="stateStore.isStateIdle">
-        <FrontpageTriggerButtons :triggers="triggerButtons" @trigger-action="invokeAction"></FrontpageTriggerButtons>
-      </div>
-    </q-page-sticky>
-
-    <q-page-sticky position="top-left" class="q-ma-lg">
-      <div v-if="stateStore.isStateIdle">
-        <div class="q-gutter-md">
-          <q-btn
-            v-if="configurationStore.configuration.uisettings.show_gallery_on_frontpage"
-            id="frontpage-button-to-gallery"
-            color="primary"
-            no-caps
-            rounded
-            to="/gallery"
-            class="action-button glass-effect"
-          >
-            <q-icon left name="sym_o_photo_library" />
-            <div class="gt-sm">{{ $t('BTN_LABEL_MAINPAGE_TO_GALLERY') }}</div>
-          </q-btn>
-        </div>
-      </div>
-    </q-page-sticky>
+    <div v-if="stateStore.isStateIdle" class="home-actions">
+      <q-btn id="frontpage-button-to-photo" color="primary" no-caps rounded to="/photo" class="action-button home-action-button">
+        <q-icon name="sym_o_photo_camera" />
+        <div>{{ $t('BTN_LABEL_MAINPAGE_TAKE_PHOTO') }}</div>
+      </q-btn>
+      <q-btn id="frontpage-button-to-gallery" color="primary" no-caps rounded to="/gallery" class="action-button home-action-button">
+        <q-icon name="sym_o_photo_library" />
+        <div>{{ $t('BTN_LABEL_MAINPAGE_TO_GALLERY') }}</div>
+      </q-btn>
+    </div>
 
     <q-page-sticky position="top-right" class="q-ma-lg">
       <div v-if="stateStore.isStateIdle">
@@ -115,19 +97,14 @@ import { useRouter } from 'vue-router'
 import { watchDebounced, refThrottled } from '@vueuse/core'
 import { computed, ref } from 'vue'
 import { remoteProcedureCall } from '@/util/fetch_api.js'
-import { useMainStore } from '@/stores/main-store'
 import { useStateStore } from '@/stores/state-store'
 import { useConfigurationStore } from '@/stores/configuration-store'
 import CountdownTimer from '@/components/CountdownTimer.vue'
-import type { TriggerSchema } from '@/types/trigger-schema'
-import { default as FrontpageTriggerButtons } from '@/components/FrontpageTriggerButtons.vue'
 import { default as PreviewStream } from '@/components/PreviewStream.vue'
-import _ from 'lodash'
 import MediaItemApprovalViewer from '@/components/MediaItemApprovalViewer.vue'
 import MediaItemPreviewViewer from '@/components/MediaItemPreviewViewer.vue'
 import type { UiFrameOverlay } from '@/dto/generated'
 import type { Size2D } from '@/util/streamRenderer.ts'
-const mainStore = useMainStore()
 const stateStore = useStateStore()
 const configurationStore = useConfigurationStore()
 const router = useRouter()
@@ -143,42 +120,17 @@ watchDebounced(
   },
   { debounce: 500 }
 )
-const triggerButtons = computed(() => {
-  const result: TriggerSchema[] = []
-
-  Object.entries(configurationStore.configuration.actions).forEach(([key, actions]) => {
-    actions.forEach((action, index: number) => {
-      const trigger: TriggerSchema = {
-        action: `actions/${key}`,
-        config_index: index,
-        show_button: action.trigger.ui_trigger.show_button,
-        title: action.trigger.ui_trigger.title,
-        icon: action.trigger.ui_trigger.icon,
-        use_custom_color: action.trigger.ui_trigger.use_custom_color,
-        custom_color: action.trigger.ui_trigger.custom_color,
-      }
-
-      result.push(trigger)
-    })
-  })
-
-  return result
-})
-
 const adminButtonInvisible = computed(() => {
   return configurationStore.configuration.uisettings.admin_button_invisible
 })
 
 const showPreview = computed(() => {
-  const enabledWhenIdle = configurationStore.configuration.uisettings.enable_livestream_when_idle
   const enabledWhenActive = configurationStore.configuration.uisettings.enable_livestream_when_active
-  const machineIdle = stateStore.isStateIdle
   const machineRecord = stateStore.isStateRecording
   const machineCounting = stateStore.isStateCountdown
   const machineCapture = stateStore.isStateCapture
 
-  // allow user to choose if shown during idle or process only. during record it cannot be disabled because video useful to show while recording
-  return (machineIdle && enabledWhenIdle) || ((machineCounting || machineCapture) && enabledWhenActive) || machineRecord
+  return ((machineCounting || machineCapture) && enabledWhenActive) || machineRecord
 })
 // following is to avoid short time preview requested. there is a race condition when the state machine finishes and short time target is present.
 // right after present it changes to finished and so the route is changed to presenter + the preview component is enabled which causes issues because
@@ -201,17 +153,12 @@ const fixedSize = computed((): Size2D | null => {
 })
 const frameOverlay = computed((): UiFrameOverlay | null => {
   const idleFrameOverlay = configurationStore.configuration.uisettings.livestream_frameoverlay
-  const actionFrameOverlay = stateStore.jobmodel.frame_overlay
 
-  if (stateStore.isStateCountdown && actionFrameOverlay) {
-    //during countdown the action frame is priorized if the action has this feature...
-    return actionFrameOverlay
-  } else if (stateStore.isStateIdle && idleFrameOverlay.enable && idleFrameOverlay.image) {
-    // the live frame is shown in idle only
+  if ((stateStore.isStateIdle || stateStore.isStateCountdown) && idleFrameOverlay.enable && idleFrameOverlay.image) {
     return idleFrameOverlay as UiFrameOverlay
-  } else {
-    return null
   }
+
+  return null
 })
 
 const onBtnAdminClick = () => {
@@ -221,18 +168,46 @@ const onBtnAdminClick = () => {
     router.push('/admin')
   }
 }
-const invokeAction = (trigger: TriggerSchema) => {
-  mainStore.lastAction = trigger // save last action so it can be started from itempresenter directly again.
-  remoteProcedureCall(`/api/${trigger.action}/${trigger.config_index}`)
-}
 const stopRecordingVideo = () => {
   remoteProcedureCall('/api/processing/next')
 }
 </script>
 
-<style lang="sass">
+<style lang="scss">
+#index-page {
+  background: $grey-8;
+}
+
+.home-actions {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2rem;
+  padding: 2rem;
+}
+
+.home-action-button {
+  min-width: 13rem;
+  min-height: 12rem;
+  gap: 0.75rem;
+}
+
 // if button shall be invisible, set it to transparent and on mouseover use default cursor, no pointer
-.action-button-admin-invisible
-  opacity: 0.0
-  cursor: default
+.action-button-admin-invisible {
+  opacity: 0;
+  cursor: default;
+}
+
+@media (max-width: 600px) {
+  .home-actions {
+    flex-direction: column;
+  }
+
+  .home-action-button {
+    min-width: 12rem;
+    min-height: 8rem;
+  }
+}
 </style>

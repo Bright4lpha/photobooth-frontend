@@ -8,6 +8,7 @@ const routes: RouteRecordRaw[] = [
     meta: { standbyMode: false },
     children: [
       { path: '', component: () => import('@/pages/IndexPage.vue') }, // autodetected as main page (other than subpage)
+      { path: 'photo', component: () => import('@/pages/PhotoPage.vue') },
       { path: 'gallery', component: () => import('@/pages/GalleryPage.vue') },
       {
         path: 'gallery/mediaviewer/:id',

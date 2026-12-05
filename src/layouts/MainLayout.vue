@@ -53,7 +53,7 @@ stateStore.$subscribe((mutation, state) => {
   // do not push if document is hidden anyways because it might pile up in the background(?)
   if (document.hidden) return
 
-  if (state.target == 'counting' && route.path != '/') {
+  if (state.target == 'counting' && route.path != '/' && route.path != '/photo') {
     // quick fix: receive "counting" state but not on indexpage, push router to index
     console.log('counting state received, pushing to index page to countdown')
 
